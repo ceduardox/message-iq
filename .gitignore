@@ -10,6 +10,7 @@ vite.config.ts.*
 railway_dump.sql
 tmp-iqx-preview/
 .local-*.log
+.local-*.err
 .local-*.err.log
 
 # Scripts locales de prueba (apuntan a localhost, no van al repo)

@@ -7,7 +7,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { BrandFooter } from "@/components/BrandFooter";
 import { KanbanView } from "@/components/KanbanView";
 import { Button } from "@/components/ui/button";
-import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare, Zap, Activity, BarChart3, Send, Search, X, Users, Bell, Clock, EllipsisVertical, KeyRound, CalendarCheck, AlertTriangle } from "lucide-react";
+import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare, Zap, Activity, BarChart3, Send, Search, X, Users, Bell, Clock, EllipsisVertical, KeyRound, CalendarCheck, AlertTriangle, FileSpreadsheet } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Link, useLocation } from "wouter";
 import {
@@ -188,6 +188,11 @@ export default function InboxPage() {
               <BarChart3 className="h-5 w-5" />
             </Button>
           </Link>
+          <Link href="/reportes">
+            <Button variant="ghost" size="icon" title="Reportes" data-testid="button-reports-desktop" className="text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10">
+              <FileSpreadsheet className="h-5 w-5" />
+            </Button>
+          </Link>
           <Link href="/bulk-send">
             <Button variant="ghost" size="icon" title="Envio masivo" data-testid="button-bulk-send-desktop" className="text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/10">
               <Send className="h-5 w-5" />
@@ -311,6 +316,10 @@ export default function InboxPage() {
             <DropdownMenuItem onClick={() => setLocation("/reminders")} className="focus:bg-[#7A3DB8]/10 dark:focus:bg-[#7A3DB8]/30">
               <Clock className="h-4 w-4 mr-2 text-[#7A3DB8] dark:text-white" />
               Recordatorios
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setLocation("/reportes")} className="focus:bg-[#7A3DB8]/10 dark:focus:bg-[#7A3DB8]/30">
+              <FileSpreadsheet className="h-4 w-4 mr-2 text-[#7A3DB8] dark:text-white" />
+              Reportes
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setLocation("/bulk-send")} className="focus:bg-[#7A3DB8]/10 dark:focus:bg-[#7A3DB8]/30">
               <Send className="h-4 w-4 mr-2 text-[#7A3DB8] dark:text-white" />

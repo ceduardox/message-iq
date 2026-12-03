@@ -255,6 +255,28 @@ export async function ensureDatabaseSchema(): Promise<void> {
   `);
 
   await db.execute(sql`
+    ALTER TABLE conversations
+    ADD COLUMN IF NOT EXISTS first_message_at TIMESTAMP
+  `);
+
+  // Backfill entry date from the first inbound message (one-time; only fills nulls).
+  const pendingFirstMessage: any = await db.execute(sql`SELECT 1 FROM conversations WHERE first_message_at IS NULL LIMIT 1`);
+  if ((pendingFirstMessage.rows ?? pendingFirstMessage).length > 0) {
+    await db.execute(sql`
+      UPDATE conversations c
+      SET first_message_at = sub.first_at
+      FROM (
+        SELECT conversation_id, MIN(created_at) AS first_at
+        FROM messages
+        WHERE direction = 'in'
+        GROUP BY conversation_id
+      ) sub
+      WHERE c.id = sub.conversation_id
+        AND c.first_message_at IS NULL
+    `);
+  }
+
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS daily_cost_settings (
       date DATE PRIMARY KEY,
       unit_cost_bs NUMERIC(12, 4) NOT NULL,

@@ -12,6 +12,7 @@ const AIAgentPage = lazy(() => import("@/pages/AIAgentPage"));
 const FollowUpPage = lazy(() => import("@/pages/FollowUpPage"));
 const RemindersPage = lazy(() => import("@/pages/RemindersPage"));
 const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage"));
+const ReportsPage = lazy(() => import("@/pages/ReportsPage"));
 const BulkSendPage = lazy(() => import("@/pages/BulkSendPage"));
 const AgentsPage = lazy(() => import("@/pages/AgentsPage"));
 const AdminAccessPage = lazy(() => import("@/pages/AdminAccessPage"));
@@ -120,6 +121,9 @@ function Router() {
         </Route>
         <Route path="/analytics">
           <ProtectedRoute component={AnalyticsPage} />
+        </Route>
+        <Route path="/reportes">
+          <ProtectedRoute component={ReportsPage} />
         </Route>
         <Route path="/bulk-send">
           <ProtectedRoute component={BulkSendPage} />

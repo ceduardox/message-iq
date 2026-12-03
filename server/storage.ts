@@ -395,6 +395,7 @@ export class DatabaseStorage implements IStorage {
   async createConversation(insertConversation: InsertConversation): Promise<Conversation> {
     await this.ensureConversationReminderColumns();
     const [conversation] = await db.insert(conversations).values(insertConversation).returning();
+    await db.execute(sql`UPDATE conversations SET first_message_at = COALESCE(first_message_at, NOW()) WHERE id = ${conversation.id}`);
     return conversation;
   }
 

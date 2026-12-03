@@ -3520,6 +3520,92 @@ export async function registerRoutes(
     res.json(rows.rows ?? rows);
   });
 
+  // Reporte de prospectos: lista con filtros. Fecha de ingreso = primer mensaje / creación.
+  app.get("/api/reports/prospects", requireAuth, async (req, res) => {
+    const session = req.session as any;
+    const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    const fromRaw = String(req.query.from || "").trim();
+    const toRaw = String(req.query.to || "").trim();
+    const from = dateRe.test(fromRaw) ? fromRaw : "";
+    const to = dateRe.test(toRaw) ? toRaw : "";
+    const status = String(req.query.status || "").trim();
+    const q = String(req.query.q || "").trim();
+    const agentIdRaw = Number(req.query.agentId);
+    const agentId = Number.isFinite(agentIdRaw) && agentIdRaw > 0 ? agentIdRaw : undefined;
+    const limit = Math.min(Math.max(Number(req.query.limit) || 1000, 1), 5000);
+
+    const entryExpr = sql`COALESCE(c.first_message_at, c.last_message_timestamp, c.updated_at)`;
+    const conditions: any[] = [sql`TRUE`];
+
+    if (from) conditions.push(sql`${entryExpr} >= ${from}::date`);
+    if (to) conditions.push(sql`${entryExpr} < (${to}::date + INTERVAL '1 day')`);
+
+    if (session.role === "agent") {
+      conditions.push(sql`c.assigned_agent_id = ${Number(session.agentId)}`);
+    } else if (agentId) {
+      conditions.push(sql`c.assigned_agent_id = ${agentId}`);
+    }
+
+    if (q) {
+      const term = `%${q.toLowerCase()}%`;
+      conditions.push(sql`(lower(coalesce(c.contact_name, '')) LIKE ${term} OR c.wa_id LIKE ${term})`);
+    }
+
+    switch (status) {
+      case "nuevo":
+        conditions.push(sql`c.order_status IS NULL`);
+        break;
+      case "pending":
+      case "ready":
+      case "delivered":
+        conditions.push(sql`c.order_status = ${status}`);
+        break;
+      case "humano":
+        conditions.push(sql`c.needs_human_attention = TRUE`);
+        break;
+      case "llamar":
+        conditions.push(sql`c.should_call = TRUE`);
+        break;
+      case "sin_agente":
+        conditions.push(sql`c.assigned_agent_id IS NULL`);
+        break;
+      default:
+        break;
+    }
+
+    const whereSql = sql.join(conditions, sql` AND `);
+    try {
+      const rows: any = await db.execute(sql`
+        SELECT
+          c.id,
+          c.wa_id AS "waId",
+          c.contact_name AS "contactName",
+          c.assigned_agent_id AS "assignedAgentId",
+          a.name AS "agentName",
+          c.order_status AS "orderStatus",
+          c.kanban_column AS "kanbanColumn",
+          c.ad_id AS "adId",
+          c.last_message AS "lastMessage",
+          c.needs_human_attention AS "needsHumanAttention",
+          c.should_call AS "shouldCall",
+          l.name AS "labelName",
+          l.color AS "labelColor",
+          to_char(${entryExpr} AT TIME ZONE 'UTC' AT TIME ZONE ${APP_TZ}, 'YYYY-MM-DD"T"HH24:MI:SS') AS "entryAt",
+          to_char(c.last_message_timestamp AT TIME ZONE 'UTC' AT TIME ZONE ${APP_TZ}, 'YYYY-MM-DD"T"HH24:MI:SS') AS "lastMessageAt"
+        FROM conversations c
+        LEFT JOIN agents a ON a.id = c.assigned_agent_id
+        LEFT JOIN labels l ON l.id = c.label_id
+        WHERE ${whereSql}
+        ORDER BY ${entryExpr} DESC
+        LIMIT ${limit}
+      `);
+      res.json(rows.rows ?? rows);
+    } catch (error) {
+      console.error("[Reports] prospects query failed:", error);
+      res.status(500).json({ message: "No se pudo generar el reporte" });
+    }
+  });
+
   app.get(api.conversations.get.path, requireAuth, async (req, res) => {
     const id = parseInt(req.params.id as string);
     const conversation = await storage.getConversation(id);
