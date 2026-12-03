@@ -90,8 +90,8 @@ const printCss = `
 `;
 
 export default function ReportsPage() {
-  const [from, setFrom] = useState(() => shiftDate(-29));
-  const [to, setTo] = useState(() => shiftDate(0));
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [agentId, setAgentId] = useState("");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
@@ -113,11 +113,11 @@ export default function ReportsPage() {
     if (agentId) search.set("agentId", agentId);
     if (status) search.set("status", status);
     if (q.trim()) search.set("q", q.trim());
-    search.set("limit", "1000");
+    search.set("limit", "2000");
     return search.toString();
   }, [from, to, agentId, status, q]);
 
-  const { data: rows = [], isLoading, isFetching, refetch } = useQuery<ProspectRow[]>({
+  const { data = { rows: [], total: 0 }, isLoading, isFetching, refetch } = useQuery<{ rows: ProspectRow[]; total: number }>({
     queryKey: ["/api/reports/prospects", params],
     queryFn: async () => {
       const res = await fetch(`/api/reports/prospects?${params}`, { credentials: "include" });
@@ -125,8 +125,13 @@ export default function ReportsPage() {
       return res.json();
     },
   });
+  const rows = data.rows;
+  const total = data.total;
 
   const exportCsv = () => {
+    if (total > rows.length && !window.confirm(`Se exportarán ${rows.length} de ${total} prospectos (límite actual). ¿Continuar?`)) {
+      return;
+    }
     const headers = ["Fecha ingreso", "Número", "Nombre", "Agente", "Estado", "Etiqueta", "Ad ID", "Último mensaje", "Último mensaje (fecha)"];
     const lines = [headers.map(csvEscape).join(",")];
     for (const row of rows) {
@@ -159,8 +164,8 @@ export default function ReportsPage() {
   };
 
   const resetFilters = () => {
-    setFrom(shiftDate(-29));
-    setTo(shiftDate(0));
+    setFrom("");
+    setTo("");
     setAgentId("");
     setStatus("");
     setQ("");
@@ -182,7 +187,7 @@ export default function ReportsPage() {
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-bold">Reporte de prospectos</h1>
-            <p className="truncate text-xs text-slate-500">{rows.length} registro(s) · máximo 1.000 filas</p>
+            <p className="truncate text-xs text-slate-500">{rows.length} de {total} registro(s)</p>
           </div>
           <Button onClick={exportCsv} disabled={rows.length === 0} className="bg-gradient-to-r from-emerald-600 to-cyan-600 border-0 transition-transform active:scale-[0.98]" data-testid="button-export-csv">
             <FileSpreadsheet className="mr-2 h-4 w-4" />
@@ -246,6 +251,7 @@ export default function ReportsPage() {
             <Button type="button" variant="outline" size="sm" className="h-8 border-slate-700 bg-slate-900/60 text-slate-200" onClick={() => { setFrom(shiftDate(0)); setTo(shiftDate(0)); }}>Hoy</Button>
             <Button type="button" variant="outline" size="sm" className="h-8 border-slate-700 bg-slate-900/60 text-slate-200" onClick={() => { setFrom(shiftDate(-6)); setTo(shiftDate(0)); }}>7 días</Button>
             <Button type="button" variant="outline" size="sm" className="h-8 border-slate-700 bg-slate-900/60 text-slate-200" onClick={() => { setFrom(shiftDate(-29)); setTo(shiftDate(0)); }}>30 días</Button>
+            <Button type="button" variant="outline" size="sm" className="h-8 border-slate-700 bg-slate-900/60 text-slate-200" onClick={() => { setFrom(""); setTo(""); }}>Todo</Button>
             <Button type="button" variant="ghost" size="sm" className="h-8 text-slate-400" onClick={resetFilters}>Limpiar</Button>
             <Button type="button" variant="ghost" size="sm" className="ml-auto h-8 text-slate-400" onClick={() => refetch()} disabled={isFetching}>
               {isFetching ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
@@ -257,7 +263,7 @@ export default function ReportsPage() {
         <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-900/60 print:border-0 print:bg-white">
           <div className="hidden items-center justify-between border-b border-slate-700/60 px-4 py-2 text-xs text-slate-500 print:flex print:text-black">
             <span>Reporte de prospectos</span>
-            <span>{from} a {to}</span>
+            <span>{from || to ? `${from || "inicio"} a ${to || "hoy"}` : "Histórico completo"}</span>
           </div>
 
           {isLoading ? (
@@ -310,8 +316,11 @@ export default function ReportsPage() {
           )}
         </section>
 
-        <div className="flex items-center justify-between text-[11px] text-slate-500 print:flex print:text-black">
-          <span>{rows.length} prospecto(s) · fecha de ingreso = primer mensaje</span>
+        <div className="flex items-center justify-between gap-3 text-[11px] text-slate-500 print:flex print:text-black">
+          <span>
+            {rows.length} de {total} prospecto(s) · ingreso = primer mensaje
+            {total > rows.length && <span className="ml-1 text-amber-400 print:text-black">· ajusta el rango para ver los más antiguos</span>}
+          </span>
           <span className="flex items-center gap-1 print:hidden"><Download className="h-3 w-3" /> Excel (CSV) y PDF</span>
         </div>
       </main>

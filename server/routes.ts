@@ -3535,10 +3535,11 @@ export async function registerRoutes(
     const limit = Math.min(Math.max(Number(req.query.limit) || 1000, 1), 5000);
 
     const entryExpr = sql`COALESCE(c.first_message_at, c.last_message_timestamp, c.updated_at)`;
+    const entryTs = sql`(${entryExpr} AT TIME ZONE 'UTC')`;
     const conditions: any[] = [sql`TRUE`];
 
-    if (from) conditions.push(sql`${entryExpr} >= ${from}::date`);
-    if (to) conditions.push(sql`${entryExpr} < (${to}::date + INTERVAL '1 day')`);
+    if (from) conditions.push(sql`${entryTs} >= (${from}::date)`);
+    if (to) conditions.push(sql`${entryTs} < (${to}::date + INTERVAL '1 day')`);
 
     if (session.role === "agent") {
       conditions.push(sql`c.assigned_agent_id = ${Number(session.agentId)}`);
@@ -3575,6 +3576,10 @@ export async function registerRoutes(
 
     const whereSql = sql.join(conditions, sql` AND `);
     try {
+      const countRes: any = await db.execute(sql`
+        SELECT COUNT(*)::int AS total FROM conversations c WHERE ${whereSql}
+      `);
+      const total = Number((countRes.rows ?? countRes)[0]?.total || 0);
       const rows: any = await db.execute(sql`
         SELECT
           c.id,
@@ -3590,16 +3595,16 @@ export async function registerRoutes(
           c.should_call AS "shouldCall",
           l.name AS "labelName",
           l.color AS "labelColor",
-          to_char(${entryExpr} AT TIME ZONE 'UTC' AT TIME ZONE ${APP_TZ}, 'YYYY-MM-DD"T"HH24:MI:SS') AS "entryAt",
+          to_char(${entryTs} AT TIME ZONE ${APP_TZ}, 'YYYY-MM-DD"T"HH24:MI:SS') AS "entryAt",
           to_char(c.last_message_timestamp AT TIME ZONE 'UTC' AT TIME ZONE ${APP_TZ}, 'YYYY-MM-DD"T"HH24:MI:SS') AS "lastMessageAt"
         FROM conversations c
         LEFT JOIN agents a ON a.id = c.assigned_agent_id
         LEFT JOIN labels l ON l.id = c.label_id
         WHERE ${whereSql}
-        ORDER BY ${entryExpr} DESC
+        ORDER BY ${entryTs} DESC
         LIMIT ${limit}
       `);
-      res.json(rows.rows ?? rows);
+      res.json({ rows: rows.rows ?? rows, total });
     } catch (error) {
       console.error("[Reports] prospects query failed:", error);
       res.status(500).json({ message: "No se pudo generar el reporte" });

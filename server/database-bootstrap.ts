@@ -259,21 +259,38 @@ export async function ensureDatabaseSchema(): Promise<void> {
     ADD COLUMN IF NOT EXISTS first_message_at TIMESTAMP
   `);
 
-  // Backfill entry date from the first inbound message (one-time; only fills nulls).
-  const pendingFirstMessage: any = await db.execute(sql`SELECT 1 FROM conversations WHERE first_message_at IS NULL LIMIT 1`);
-  if ((pendingFirstMessage.rows ?? pendingFirstMessage).length > 0) {
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS app_migrations (
+      key TEXT PRIMARY KEY,
+      applied_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  // Backfill entry date from the FIRST inbound message. Prefer the real WhatsApp
+  // timestamp (unix) over created_at (import time for historical data).
+  // Stored as UTC wall-clock, same convention as last_message_timestamp.
+  const backfillFirstMessage: any = await db.execute(sql`
+    SELECT 1 FROM app_migrations WHERE key = 'first_message_at_utc_v1' LIMIT 1
+  `);
+  if ((backfillFirstMessage.rows ?? backfillFirstMessage).length === 0) {
     await db.execute(sql`
       UPDATE conversations c
       SET first_message_at = sub.first_at
       FROM (
-        SELECT conversation_id, MIN(created_at) AS first_at
+        SELECT conversation_id,
+          MIN(COALESCE(
+            CASE WHEN timestamp ~ '^[0-9]{10,13}$'
+              THEN (to_timestamp((timestamp::bigint) / CASE WHEN length(timestamp) >= 13 THEN 1000.0 ELSE 1 END) AT TIME ZONE 'UTC')
+            END,
+            (created_at AT TIME ZONE current_setting('TimeZone') AT TIME ZONE 'UTC')
+          )) AS first_at
         FROM messages
         WHERE direction = 'in'
         GROUP BY conversation_id
       ) sub
       WHERE c.id = sub.conversation_id
-        AND c.first_message_at IS NULL
     `);
+    await db.execute(sql`INSERT INTO app_migrations(key) VALUES ('first_message_at_utc_v1') ON CONFLICT DO NOTHING`);
   }
 
   await db.execute(sql`
