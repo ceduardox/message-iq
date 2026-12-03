@@ -3503,21 +3503,54 @@ export async function registerRoutes(
     res.json(page);
   });
 
-  // Buscador de contactos para agendar citas manualmente (por nombre o WhatsApp).
+  // Buscador global (nombre, teléfono o último mensaje), sin límite de fecha.
+  // Devuelve conversaciones completas para que el Inbox pueda mostrarlas tal cual.
   app.get("/api/conversations/search", requireAuth, async (req, res) => {
     const q = String(req.query.q || "").trim();
-    const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 50);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 50);
+    if (q.length < 2) return res.json([]);
     const assignedAgentId = (req.session as any).role === "agent" ? Number((req.session as any).agentId) : undefined;
     const term = `%${q.toLowerCase()}%`;
+    const digits = q.replace(/\D+/g, "");
+    const digitsTerm = `%${digits}%`;
+
     const rows: any = await db.execute(sql`
-      SELECT id, wa_id AS "waId", contact_name AS "contactName", updated_at AS "updatedAt"
-      FROM conversations
-      WHERE (${q} = '' OR lower(coalesce(contact_name, '')) LIKE ${term} OR wa_id LIKE ${term})
-        ${assignedAgentId ? sql`AND assigned_agent_id = ${assignedAgentId}` : sql``}
-      ORDER BY updated_at DESC
+      SELECT
+        c.id,
+        c.wa_id AS "waId",
+        c.contact_name AS "contactName",
+        c.ad_id AS "adId",
+        c.label_id AS "labelId",
+        c.label_id_2 AS "labelId2",
+        c.is_pinned AS "isPinned",
+        c.order_status AS "orderStatus",
+        c.kanban_column AS "kanbanColumn",
+        c.ai_disabled AS "aiDisabled",
+        c.needs_human_attention AS "needsHumanAttention",
+        c.should_call AS "shouldCall",
+        c.reminder_at AS "reminderAt",
+        c.reminder_note AS "reminderNote",
+        c.reminder_color AS "reminderColor",
+        c.reminder_done AS "reminderDone",
+        c.reminder_updated_at AS "reminderUpdatedAt",
+        c.last_follow_up_at AS "lastFollowUpAt",
+        c.assigned_agent_id AS "assignedAgentId",
+        c.last_message AS "lastMessage",
+        c.last_message_timestamp AS "lastMessageTimestamp",
+        c.updated_at AS "updatedAt"
+      FROM conversations c
+      WHERE (
+        lower(coalesce(c.contact_name, '')) LIKE ${term}
+        OR lower(coalesce(c.last_message, '')) LIKE ${term}
+        ${digits ? sql`OR c.wa_id LIKE ${digitsTerm}` : sql``}
+      )
+        ${assignedAgentId ? sql`AND c.assigned_agent_id = ${assignedAgentId}` : sql``}
+      ORDER BY c.last_message_timestamp DESC NULLS LAST
       LIMIT ${limit}
     `);
-    res.json(rows.rows ?? rows);
+    const list = rows.rows ?? rows;
+    await applyLocalDateTimeStrings(list);
+    res.json(list);
   });
 
   // Reporte de prospectos: lista con filtros. Fecha de ingreso = primer mensaje / creación.

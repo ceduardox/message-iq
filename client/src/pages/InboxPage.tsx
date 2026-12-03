@@ -7,7 +7,8 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { BrandFooter } from "@/components/BrandFooter";
 import { KanbanView } from "@/components/KanbanView";
 import { Button } from "@/components/ui/button";
-import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare, Zap, Activity, BarChart3, Send, Search, X, Users, Bell, Clock, EllipsisVertical, KeyRound, CalendarCheck, AlertTriangle, FileSpreadsheet } from "lucide-react";
+import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare, Zap, Activity, BarChart3, Send, Search, X, Users, Bell, Clock, EllipsisVertical, KeyRound, CalendarCheck, AlertTriangle, FileSpreadsheet, Loader2 } from "lucide-react";
+import type { Conversation } from "@shared/schema";
 import { Input } from "@/components/ui/input";
 import { Link, useLocation } from "wouter";
 import {
@@ -32,9 +33,15 @@ export default function InboxPage() {
   const [daysToShow, setDaysToShow] = useState(7);
   const [location, setLocation] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [visibleConversations, setVisibleConversations] = useState(INITIAL_VISIBLE_CONVERSATIONS);
   const maxDays = 30;
   const iaHref = isAdmin ? "/ai-agent" : "/agent-ai";
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const { data: availabilities = [] } = useQuery<Array<{ id: number }>>({
     queryKey: ["/api/availabilities"],
@@ -42,19 +49,26 @@ export default function InboxPage() {
     staleTime: 0,
   });
   const noAvailability = isAdmin && availabilities.length === 0;
-  const serverLimit = useMemo(
-    () => {
-      const query = searchQuery.trim();
-      if (query) {
-        return Math.min(Math.max(visibleConversations, 200), 600);
-      }
-      // Keep enough backlog so operational columns can show their own 50 (+20) cards.
-      return Math.min(Math.max(visibleConversations * 6, 120), 600);
-    },
-    [searchQuery, visibleConversations],
-  );
-  
+  // Keep enough backlog so operational columns can show their own 50 (+20) cards.
+  const serverLimit = useMemo(() => Math.min(Math.max(visibleConversations * 6, 120), 600), [visibleConversations]);
+
   const { data: conversations = [], isLoading: loadingList } = useConversations(serverLimit);
+
+  // Búsqueda global en el servidor (nombre, teléfono o mensaje), sin importar antigüedad.
+  const isServerSearch = debouncedSearch.length >= 3;
+  const { data: serverSearchResults = [], isFetching: searchingServer } = useQuery<Conversation[]>({
+    queryKey: ["/api/conversations/search", debouncedSearch],
+    enabled: isServerSearch,
+    queryFn: async () => {
+      const res = await fetch(`/api/conversations/search?q=${encodeURIComponent(debouncedSearch)}&limit=40`, {
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Falló la búsqueda");
+      return res.json();
+    },
+    placeholderData: (previousData) => previousData,
+    staleTime: 30 * 1000,
+  });
 
   const filteredByRangeAndSearch = useMemo(() => {
     const now = new Date();
@@ -118,6 +132,8 @@ export default function InboxPage() {
     return false;
   }, [filteredByRangeAndSearch, visibleConversations]);
   const hasMoreConversations = serverHasMoreConversations || hasHiddenColumnsByLimit;
+  const listForDisplay = isServerSearch ? serverSearchResults : filteredByRangeAndSearch;
+  const showLoadMore = !isServerSearch && hasMoreConversations;
 
   useEffect(() => {
     setVisibleConversations(INITIAL_VISIBLE_CONVERSATIONS);
@@ -165,14 +181,16 @@ export default function InboxPage() {
               className="h-10 rounded-xl pl-10 pr-8 bg-slate-800/70 border-slate-600/70 text-white placeholder:text-slate-400 transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/25"
               data-testid="input-search"
             />
-            {searchQuery && (
+            {isServerSearch && searchingServer ? (
+              <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-emerald-400" />
+            ) : searchQuery ? (
               <button
                 onClick={() => setSearchQuery("")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
-            )}
+            ) : null}
           </div>
         </div>
         
@@ -253,12 +271,12 @@ export default function InboxPage() {
       {/* Kanban View - responsive para movil y desktop */}
       <div className="flex flex-1 min-h-0 pb-14 md:pb-0">
         <KanbanView
-          conversations={filteredByRangeAndSearch}
+          conversations={listForDisplay}
           isLoading={loadingList}
           daysToShow={daysToShow}
           onDaysChange={setDaysToShow}
           onLoadMore={handleLoadMore}
-          hasMoreConversations={hasMoreConversations}
+          hasMoreConversations={showLoadMore}
           maxDays={maxDays}
           columnVisibleLimit={visibleConversations}
           searchQuery={searchQuery}
@@ -266,7 +284,7 @@ export default function InboxPage() {
           onClearSearch={() => setSearchQuery("")}
         />
       </div>
-      {!loadingList && hasMoreConversations && (
+      {!loadingList && showLoadMore && (
         <div className="hidden md:flex justify-center px-3 py-2 border-t border-slate-700/40 bg-slate-900/80">
           <Button
             onClick={handleLoadMore}
