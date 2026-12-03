@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ArrowLeft, BarChart3, Download, FileSpreadsheet, FileText, Loader2, RefreshCw, Search } from "lucide-react";
+import { ArrowLeft, BarChart3, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Loader2, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -89,12 +89,22 @@ const printCss = `
 }
 `;
 
+const PAGE_SIZE = 100;
+const EXPORT_MAX = 20000;
+
 export default function ReportsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [agentId, setAgentId] = useState("");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
+  const [page, setPage] = useState(0);
+  const [printRows, setPrintRows] = useState<ProspectRow[] | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    setPage(0);
+  }, [from, to, agentId, status, q]);
 
   const { data: agents = [] } = useQuery<AgentOption[]>({
     queryKey: ["/api/agents"],
@@ -106,18 +116,24 @@ export default function ReportsPage() {
     retry: false,
   });
 
-  const params = useMemo(() => {
+  const filterParams = useMemo(() => {
     const search = new URLSearchParams();
     if (from) search.set("from", from);
     if (to) search.set("to", to);
     if (agentId) search.set("agentId", agentId);
     if (status) search.set("status", status);
     if (q.trim()) search.set("q", q.trim());
-    search.set("limit", "2000");
     return search.toString();
   }, [from, to, agentId, status, q]);
 
-  const { data = { rows: [], total: 0 }, isLoading, isFetching, refetch } = useQuery<{ rows: ProspectRow[]; total: number }>({
+  const params = useMemo(() => {
+    const search = new URLSearchParams(filterParams);
+    search.set("limit", String(PAGE_SIZE));
+    search.set("offset", String(page * PAGE_SIZE));
+    return search.toString();
+  }, [filterParams, page]);
+
+  const { data, isLoading, isFetching, refetch } = useQuery<{ rows: ProspectRow[]; total: number }>({
     queryKey: ["/api/reports/prospects", params],
     queryFn: async () => {
       const res = await fetch(`/api/reports/prospects?${params}`, { credentials: "include" });
@@ -125,42 +141,84 @@ export default function ReportsPage() {
       return res.json();
     },
   });
-  const rows = data.rows;
-  const total = data.total;
+  const rows = data?.rows ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const tableRows = printRows ?? rows;
 
-  const exportCsv = () => {
-    if (total > rows.length && !window.confirm(`Se exportarán ${rows.length} de ${total} prospectos (límite actual). ¿Continuar?`)) {
+  useEffect(() => {
+    if (data && page > totalPages - 1) setPage(Math.max(0, totalPages - 1));
+  }, [data, page, totalPages]);
+
+  const fetchAllRows = async (): Promise<ProspectRow[]> => {
+    const all: ProspectRow[] = [];
+    let offset = 0;
+    while (offset < EXPORT_MAX) {
+      const search = new URLSearchParams(filterParams);
+      search.set("limit", "2000");
+      search.set("offset", String(offset));
+      const res = await fetch(`/api/reports/prospects?${search.toString()}`, { credentials: "include" });
+      if (!res.ok) break;
+      const json = (await res.json()) as { rows: ProspectRow[]; total: number };
+      all.push(...json.rows);
+      offset += json.rows.length;
+      if (json.rows.length === 0 || offset >= json.total) break;
+    }
+    return all;
+  };
+
+  const exportCsv = async () => {
+    if (total > EXPORT_MAX && !window.confirm(`Se exportarán los primeros ${EXPORT_MAX.toLocaleString("es-BO")} de ${total} prospectos. ¿Continuar?`)) {
       return;
     }
-    const headers = ["Fecha ingreso", "Número", "Nombre", "Agente", "Estado", "Etiqueta", "Ad ID", "Último mensaje", "Último mensaje (fecha)"];
-    const lines = [headers.map(csvEscape).join(",")];
-    for (const row of rows) {
-      const st = statusLabel(row).label;
-      lines.push(
-        [
-          formatDateTime(row.entryAt),
-          row.waId,
-          row.contactName || "",
-          row.agentName || "Sin agente",
-          st,
-          row.labelName || "",
-          row.adId || "",
-          (row.lastMessage || "").replace(/\s+/g, " ").trim(),
-          formatDateTime(row.lastMessageAt),
-        ]
-          .map(csvEscape)
-          .join(","),
-      );
+    setExporting(true);
+    try {
+      const all = await fetchAllRows();
+      const headers = ["Fecha ingreso", "Número", "Nombre", "Agente", "Estado", "Etiqueta", "Ad ID", "Último mensaje", "Último mensaje (fecha)"];
+      const lines = [headers.map(csvEscape).join(",")];
+      for (const row of all) {
+        const st = statusLabel(row).label;
+        lines.push(
+          [
+            formatDateTime(row.entryAt),
+            row.waId,
+            row.contactName || "",
+            row.agentName || "Sin agente",
+            st,
+            row.labelName || "",
+            row.adId || "",
+            (row.lastMessage || "").replace(/\s+/g, " ").trim(),
+            formatDateTime(row.lastMessageAt),
+          ]
+            .map(csvEscape)
+            .join(","),
+        );
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `prospectos-${from || "inicio"}_${to || "hoy"}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
     }
-    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `prospectos-${from || "inicio"}_${to || "hoy"}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+  };
+
+  const exportPdf = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAllRows();
+      setPrintRows(all);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      window.print();
+      setPrintRows(null);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const resetFilters = () => {
@@ -187,14 +245,14 @@ export default function ReportsPage() {
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-bold">Reporte de prospectos</h1>
-            <p className="truncate text-xs text-slate-500">{rows.length} de {total} registro(s)</p>
+            <p className="truncate text-xs text-slate-500">{total} registro(s) · página {page + 1} de {totalPages}</p>
           </div>
-          <Button onClick={exportCsv} disabled={rows.length === 0} className="bg-gradient-to-r from-emerald-600 to-cyan-600 border-0 transition-transform active:scale-[0.98]" data-testid="button-export-csv">
-            <FileSpreadsheet className="mr-2 h-4 w-4" />
+          <Button onClick={exportCsv} disabled={total === 0 || exporting} className="bg-gradient-to-r from-emerald-600 to-cyan-600 border-0 transition-transform active:scale-[0.98]" data-testid="button-export-csv">
+            {exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-2 h-4 w-4" />}
             <span className="hidden sm:inline">Excel</span>
           </Button>
-          <Button onClick={() => window.print()} disabled={rows.length === 0} variant="outline" className="border-slate-600 bg-slate-900/60 text-slate-200 transition-transform active:scale-[0.98]" data-testid="button-export-pdf">
-            <FileText className="mr-2 h-4 w-4" />
+          <Button onClick={exportPdf} disabled={total === 0 || exporting} variant="outline" className="border-slate-600 bg-slate-900/60 text-slate-200 transition-transform active:scale-[0.98]" data-testid="button-export-pdf">
+            {exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
             <span className="hidden sm:inline">PDF</span>
           </Button>
         </div>
@@ -285,7 +343,7 @@ export default function ReportsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => {
+                  {tableRows.map((row) => {
                     const st = statusLabel(row);
                     return (
                       <tr key={row.id} className="border-t border-slate-800/70 hover:bg-slate-800/30 print:border-slate-300">
@@ -316,12 +374,40 @@ export default function ReportsPage() {
           )}
         </section>
 
-        <div className="flex items-center justify-between gap-3 text-[11px] text-slate-500 print:flex print:text-black">
-          <span>
-            {rows.length} de {total} prospecto(s) · ingreso = primer mensaje
-            {total > rows.length && <span className="ml-1 text-amber-400 print:text-black">· ajusta el rango para ver los más antiguos</span>}
+        <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <span className="text-[11px] text-slate-500">
+            {total === 0 ? "0" : `${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + rows.length}`} de {total} prospecto(s)
           </span>
-          <span className="flex items-center gap-1 print:hidden"><Download className="h-3 w-3" /> Excel (CSV) y PDF</span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 border-slate-700 bg-slate-900/60 text-slate-200"
+              disabled={page === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              data-testid="button-report-prev"
+            >
+              <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Anterior
+            </Button>
+            <span className="text-xs text-slate-400">Página {page + 1} de {totalPages}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 border-slate-700 bg-slate-900/60 text-slate-200"
+              disabled={page >= totalPages - 1}
+              onClick={() => setPage((p) => p + 1)}
+              data-testid="button-report-next"
+            >
+              Siguiente <ChevronRight className="ml-1 h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 text-[11px] text-slate-500 print:flex print:text-black">
+          <span>{total} prospecto(s) · ingreso = primer mensaje</span>
+          <span className="flex items-center gap-1 print:hidden"><Download className="h-3 w-3" /> Excel (CSV) exporta todo el filtro</span>
         </div>
       </main>
     </div>

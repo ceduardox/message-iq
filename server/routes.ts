@@ -3533,6 +3533,7 @@ export async function registerRoutes(
     const agentIdRaw = Number(req.query.agentId);
     const agentId = Number.isFinite(agentIdRaw) && agentIdRaw > 0 ? agentIdRaw : undefined;
     const limit = Math.min(Math.max(Number(req.query.limit) || 1000, 1), 5000);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
 
     const entryExpr = sql`COALESCE(c.first_message_at, c.last_message_timestamp, c.updated_at)`;
     const entryTs = sql`(${entryExpr} AT TIME ZONE 'UTC')`;
@@ -3602,7 +3603,7 @@ export async function registerRoutes(
         LEFT JOIN labels l ON l.id = c.label_id
         WHERE ${whereSql}
         ORDER BY ${entryTs} DESC
-        LIMIT ${limit}
+        LIMIT ${limit} OFFSET ${offset}
       `);
       res.json({ rows: rows.rows ?? rows, total });
     } catch (error) {
