@@ -75,6 +75,18 @@ function csvEscape(value: unknown): string {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
+function getPageItems(current: number, totalPages: number): Array<number | "…"> {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i);
+  const items: Array<number | "…"> = [0];
+  const start = Math.max(1, current - 1);
+  const end = Math.min(totalPages - 2, current + 1);
+  if (start > 1) items.push("…");
+  for (let i = start; i <= end; i++) items.push(i);
+  if (end < totalPages - 2) items.push("…");
+  items.push(totalPages - 1);
+  return items;
+}
+
 const printCss = `
 @media print {
   @page { size: landscape; margin: 10mm; }
@@ -145,6 +157,7 @@ export default function ReportsPage() {
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const tableRows = printRows ?? rows;
+  const pageItems = useMemo(() => getPageItems(page, totalPages), [page, totalPages]);
 
   useEffect(() => {
     if (data && page > totalPages - 1) setPage(Math.max(0, totalPages - 1));
@@ -390,7 +403,31 @@ export default function ReportsPage() {
             >
               <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Anterior
             </Button>
-            <span className="text-xs text-slate-400">Página {page + 1} de {totalPages}</span>
+            <span className="text-xs text-slate-400 sm:hidden">Página {page + 1} de {totalPages}</span>
+            <div className="hidden items-center gap-1 sm:flex">
+              {pageItems.map((item, index) =>
+                item === "…" ? (
+                  <span key={`ellipsis-${index}`} className="px-1 text-xs text-slate-500">…</span>
+                ) : (
+                  <Button
+                    key={item}
+                    type="button"
+                    size="sm"
+                    variant={item === page ? "default" : "outline"}
+                    className={cn(
+                      "h-8 min-w-8 px-2 text-xs",
+                      item === page
+                        ? "border-0 bg-gradient-to-r from-emerald-600 to-cyan-600 text-white"
+                        : "border-slate-700 bg-slate-900/60 text-slate-200",
+                    )}
+                    onClick={() => setPage(item)}
+                    data-testid={`button-report-page-${item + 1}`}
+                  >
+                    {item + 1}
+                  </Button>
+                ),
+              )}
+            </div>
             <Button
               type="button"
               variant="outline"
