@@ -7,7 +7,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { BrandFooter } from "@/components/BrandFooter";
 import { KanbanView } from "@/components/KanbanView";
 import { Button } from "@/components/ui/button";
-import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare, Zap, Activity, BarChart3, Send, Search, X, Users, Bell, Clock, EllipsisVertical, KeyRound, CalendarCheck, AlertTriangle, FileSpreadsheet, Loader2, Download } from "lucide-react";
+import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare, Zap, Activity, BarChart3, Send, Search, X, Users, Bell, Clock, EllipsisVertical, KeyRound, CalendarCheck, AlertTriangle, FileSpreadsheet, Loader2, Download, ExternalLink } from "lucide-react";
 import type { Conversation } from "@shared/schema";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { Input } from "@/components/ui/input";
@@ -37,15 +37,21 @@ export default function InboxPage() {
   const installPlatform = useMemo(() => {
     const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
     return {
-      inApp: /FBAN|FBAV|Instagram|Line\/|WhatsApp|Twitter/i.test(ua),
+      inApp: /FBAN|FBAV|Instagram|Line\/|WhatsApp|Twitter|Snapchat|Pinterest|MicroMessenger|; wv\)/i.test(ua),
       ios: /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && (navigator as any).maxTouchPoints > 1),
       android: /Android/i.test(ua),
+      chrome: /Chrome\//i.test(ua) && !/SamsungBrowser|OPR\/|Edg|; wv\)|FBAN|FBAV/i.test(ua),
     };
   }, []);
 
   const handleInstallClick = async () => {
     const result = await promptInstall();
     if (result === "unavailable") setShowInstallHelp(true);
+  };
+
+  const openInChrome = () => {
+    const target = `${window.location.host}${window.location.pathname}${window.location.search}`;
+    window.location.href = `intent://${target}#Intent;scheme=https;package=com.android.chrome;end`;
   };
   const [daysToShow, setDaysToShow] = useState(7);
   const [location, setLocation] = useLocation();
@@ -409,17 +415,32 @@ export default function InboxPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3 text-sm text-slate-300">
-            {installPlatform.inApp ? (
-              <p>
-                Abre esta página en <strong>Chrome</strong> (menú ⋮ → “Abrir en Chrome”) y vuelve a tocar
-                “Instalar app”.
-              </p>
-            ) : installPlatform.ios ? (
+            {installPlatform.ios ? (
               <ol className="list-decimal space-y-1 pl-4">
                 <li>Toca el botón <strong>Compartir</strong> (□↑) de Safari.</li>
                 <li>Elige <strong>Agregar a pantalla de inicio</strong>.</li>
                 <li>Confirma con <strong>Agregar</strong>.</li>
               </ol>
+            ) : installPlatform.android && !installPlatform.chrome ? (
+              <>
+                <p>
+                  Este navegador <strong>no permite instalar la app</strong>. Ábrela en <strong>Google Chrome</strong> y
+                  toca “Instalar app”.
+                </p>
+                <Button onClick={openInChrome} className="w-full bg-gradient-to-r from-emerald-600 to-cyan-600 border-0 transition-transform active:scale-[0.98]">
+                  <ExternalLink className="mr-2 h-4 w-4" /> Abrir en Chrome
+                </Button>
+                <ol className="list-decimal space-y-1 pl-4 text-xs text-slate-400">
+                  <li>En Chrome, abre el menú <strong>⋮</strong>.</li>
+                  <li>Toca <strong>Instalar aplicación</strong> o <strong>Agregar a pantalla principal</strong>.</li>
+                  <li>Confirma.</li>
+                </ol>
+              </>
+            ) : installPlatform.inApp ? (
+              <p>
+                Abre esta página en <strong>Chrome</strong> (menú → “Abrir en Chrome”) y vuelve a tocar
+                “Instalar app”.
+              </p>
             ) : (
               <ol className="list-decimal space-y-1 pl-4">
                 <li>Abre el menú <strong>⋮</strong> de Chrome.</li>
