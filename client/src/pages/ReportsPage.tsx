@@ -96,10 +96,13 @@ const printCss = `
   body { background: #fff !important; }
   .print-hide { display: none !important; }
   .print-area { color: #111 !important; }
-  .print-area table { width: 100% !important; min-width: 0 !important; border-collapse: collapse; }
+  .print-area table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; border-collapse: collapse; }
   .print-area .overflow-x-auto { overflow: visible !important; }
-  .print-area th, .print-area td { border: 1px solid #cbd5e1; padding: 4px 6px; font-size: 10px; color: #111 !important; }
+  .print-area th, .print-area td { border: 1px solid #cbd5e1; padding: 4px 6px; font-size: 10px; color: #111 !important; word-break: break-word !important; overflow-wrap: anywhere !important; }
   .print-area td, .print-area td * { max-width: none !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+  .print-area td span { white-space: nowrap !important; }
+  .print-area tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+  .print-area thead { display: table-header-group !important; }
   .print-area thead th { background: #e2e8f0 !important; }
 }
 `;
@@ -350,6 +353,16 @@ export default function ReportsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1100px] text-sm" data-testid="table-report-prospects">
+                <colgroup>
+                  <col style={{ width: "9%" }} />
+                  <col style={{ width: "12%" }} />
+                  <col style={{ width: "14%" }} />
+                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "8%" }} />
+                  <col style={{ width: "16%" }} />
+                  <col style={{ width: "21%" }} />
+                </colgroup>
                 <thead className="bg-slate-900/95 text-[11px] uppercase tracking-wide text-slate-400 print:bg-slate-200">
                   <tr>
                     <th className="px-3 py-2 text-left font-medium">Ingreso</th>
