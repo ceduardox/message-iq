@@ -7,8 +7,9 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { BrandFooter } from "@/components/BrandFooter";
 import { KanbanView } from "@/components/KanbanView";
 import { Button } from "@/components/ui/button";
-import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare, Zap, Activity, BarChart3, Send, Search, X, Users, Bell, Clock, EllipsisVertical, KeyRound, CalendarCheck, AlertTriangle, FileSpreadsheet, Loader2 } from "lucide-react";
+import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare, Zap, Activity, BarChart3, Send, Search, X, Users, Bell, Clock, EllipsisVertical, KeyRound, CalendarCheck, AlertTriangle, FileSpreadsheet, Loader2, Download } from "lucide-react";
 import type { Conversation } from "@shared/schema";
+import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { Input } from "@/components/ui/input";
 import { Link, useLocation } from "wouter";
 import {
@@ -30,6 +31,7 @@ export default function InboxPage() {
   const INITIAL_VISIBLE_CONVERSATIONS = 50;
   const LOAD_MORE_STEP = 20;
   const { logout, user, isAdmin, isPrimaryAdmin } = useAuth();
+  const { canInstall, promptInstall } = usePwaInstall();
   const [daysToShow, setDaysToShow] = useState(7);
   const [location, setLocation] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
@@ -211,6 +213,11 @@ export default function InboxPage() {
               <FileSpreadsheet className="h-5 w-5" />
             </Button>
           </Link>
+          {canInstall && (
+            <Button variant="ghost" size="icon" title="Instalar app" onClick={() => promptInstall()} data-testid="button-install-pwa-desktop" className="text-slate-400 hover:text-cyan-400 hover:bg-cyan-500/10">
+              <Download className="h-5 w-5" />
+            </Button>
+          )}
           <Link href="/bulk-send">
             <Button variant="ghost" size="icon" title="Envio masivo" data-testid="button-bulk-send-desktop" className="text-slate-400 hover:text-emerald-300 hover:bg-emerald-500/10">
               <Send className="h-5 w-5" />
@@ -331,6 +338,12 @@ export default function InboxPage() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="mb-2 w-48 bg-white border-[#00CFFF]/30 text-slate-700 shadow-xl dark:bg-[#1a1028] dark:border-[#7A3DB8]/50 dark:text-slate-100">
+            {canInstall && (
+              <DropdownMenuItem onClick={() => promptInstall()} className="focus:bg-[#7A3DB8]/10 dark:focus:bg-[#7A3DB8]/30" data-testid="button-install-pwa-mobile">
+                <Download className="h-4 w-4 mr-2 text-[#7A3DB8] dark:text-white" />
+                Instalar app
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => setLocation("/reminders")} className="focus:bg-[#7A3DB8]/10 dark:focus:bg-[#7A3DB8]/30">
               <Clock className="h-4 w-4 mr-2 text-[#7A3DB8] dark:text-white" />
               Recordatorios
