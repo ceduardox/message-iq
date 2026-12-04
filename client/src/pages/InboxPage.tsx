@@ -11,6 +11,7 @@ import { LogOut, Bot, BotOff, ClipboardList, LayoutGrid, Sparkles, MessageSquare
 import type { Conversation } from "@shared/schema";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Link, useLocation } from "wouter";
 import {
   DropdownMenu,
@@ -31,7 +32,21 @@ export default function InboxPage() {
   const INITIAL_VISIBLE_CONVERSATIONS = 50;
   const LOAD_MORE_STEP = 20;
   const { logout, user, isAdmin, isPrimaryAdmin } = useAuth();
-  const { canInstall, promptInstall } = usePwaInstall();
+  const { canInstall, installed, promptInstall } = usePwaInstall();
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const installPlatform = useMemo(() => {
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    return {
+      inApp: /FBAN|FBAV|Instagram|Line\/|WhatsApp|Twitter/i.test(ua),
+      ios: /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && (navigator as any).maxTouchPoints > 1),
+      android: /Android/i.test(ua),
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    const result = await promptInstall();
+    if (result === "unavailable") setShowInstallHelp(true);
+  };
   const [daysToShow, setDaysToShow] = useState(7);
   const [location, setLocation] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
@@ -338,8 +353,8 @@ export default function InboxPage() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="mb-2 w-48 bg-white border-[#00CFFF]/30 text-slate-700 shadow-xl dark:bg-[#1a1028] dark:border-[#7A3DB8]/50 dark:text-slate-100">
-            {canInstall && (
-              <DropdownMenuItem onClick={() => promptInstall()} className="focus:bg-[#7A3DB8]/10 dark:focus:bg-[#7A3DB8]/30" data-testid="button-install-pwa-mobile">
+            {!installed && (
+              <DropdownMenuItem onClick={handleInstallClick} className="focus:bg-[#7A3DB8]/10 dark:focus:bg-[#7A3DB8]/30" data-testid="button-install-pwa-mobile">
                 <Download className="h-4 w-4 mr-2 text-[#7A3DB8] dark:text-white" />
                 Instalar app
               </DropdownMenuItem>
@@ -385,6 +400,39 @@ export default function InboxPage() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <Dialog open={showInstallHelp} onOpenChange={setShowInstallHelp}>
+        <DialogContent className="max-w-sm border-slate-700 bg-slate-900 text-slate-100">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Download className="h-4 w-4 text-cyan-400" /> Instalar la app
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm text-slate-300">
+            {installPlatform.inApp ? (
+              <p>
+                Abre esta página en <strong>Chrome</strong> (menú ⋮ → “Abrir en Chrome”) y vuelve a tocar
+                “Instalar app”.
+              </p>
+            ) : installPlatform.ios ? (
+              <ol className="list-decimal space-y-1 pl-4">
+                <li>Toca el botón <strong>Compartir</strong> (□↑) de Safari.</li>
+                <li>Elige <strong>Agregar a pantalla de inicio</strong>.</li>
+                <li>Confirma con <strong>Agregar</strong>.</li>
+              </ol>
+            ) : (
+              <ol className="list-decimal space-y-1 pl-4">
+                <li>Abre el menú <strong>⋮</strong> de Chrome.</li>
+                <li>Toca <strong>Instalar aplicación</strong> o <strong>Agregar a pantalla principal</strong>.</li>
+                <li>Confirma.</li>
+              </ol>
+            )}
+            <p className="text-xs text-slate-500">
+              Si ya la instalaste, búscala en tu pantalla de inicio. Si no aparece la opción, actualiza Chrome.
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

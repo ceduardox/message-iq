@@ -36,17 +36,17 @@ export function usePwaInstall() {
     };
   }, []);
 
-  const promptInstall = async (): Promise<boolean> => {
+  const promptInstall = async (): Promise<"accepted" | "dismissed" | "unavailable"> => {
     const deferred = (window as any).__deferredPwaPrompt as BeforeInstallPromptEvent | null;
-    if (!deferred) return false;
+    if (!deferred) return "unavailable";
     try {
       await deferred.prompt();
       const choice = await deferred.userChoice;
       (window as any).__deferredPwaPrompt = null;
       setCanInstall(false);
-      return choice?.outcome === "accepted";
+      return choice?.outcome === "accepted" ? "accepted" : "dismissed";
     } catch {
-      return false;
+      return "unavailable";
     }
   };
 
