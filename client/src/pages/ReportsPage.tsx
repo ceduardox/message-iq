@@ -20,6 +20,9 @@ interface ProspectRow {
   shouldCall: boolean | null;
   labelName: string | null;
   labelColor: string | null;
+  lastComment: string | null;
+  lastCommentAuthor: string | null;
+  lastCommentAt: string | null;
   entryAt: string | null;
   lastMessageAt: string | null;
 }
@@ -187,7 +190,7 @@ export default function ReportsPage() {
     setExporting(true);
     try {
       const all = await fetchAllRows();
-      const headers = ["Fecha ingreso", "Número", "Nombre", "Agente", "Estado", "Etiqueta", "Ad ID", "Último mensaje", "Último mensaje (fecha)"];
+      const headers = ["Fecha ingreso", "Número", "Nombre", "Agente", "Estado", "Etiqueta", "Ad ID", "Último comentario", "Comentario por", "Comentario fecha", "Último mensaje", "Último mensaje (fecha)"];
       const lines = [headers.map(csvEscape).join(",")];
       for (const row of all) {
         const st = statusLabel(row).label;
@@ -200,6 +203,9 @@ export default function ReportsPage() {
             st,
             row.labelName || "",
             row.adId || "",
+            (row.lastComment || "").replace(/\s+/g, " ").trim(),
+            row.lastCommentAuthor || "",
+            row.lastCommentAt ? formatDateTime(row.lastCommentAt) : "",
             (row.lastMessage || "").replace(/\s+/g, " ").trim(),
             formatDateTime(row.lastMessageAt),
           ]
@@ -343,7 +349,7 @@ export default function ReportsPage() {
             <div className="py-16 text-center text-sm text-slate-500">No hay prospectos con esos filtros.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-sm" data-testid="table-report-prospects">
+              <table className="w-full min-w-[1100px] text-sm" data-testid="table-report-prospects">
                 <thead className="bg-slate-900/95 text-[11px] uppercase tracking-wide text-slate-400 print:bg-slate-200">
                   <tr>
                     <th className="px-3 py-2 text-left font-medium">Ingreso</th>
@@ -352,6 +358,7 @@ export default function ReportsPage() {
                     <th className="px-3 py-2 text-left font-medium">Agente</th>
                     <th className="px-3 py-2 text-left font-medium">Estado</th>
                     <th className="px-3 py-2 text-left font-medium">Etiqueta</th>
+                    <th className="px-3 py-2 text-left font-medium">Último comentario</th>
                     <th className="px-3 py-2 text-left font-medium">Último mensaje</th>
                   </tr>
                 </thead>
@@ -373,6 +380,19 @@ export default function ReportsPage() {
                               <span className="h-2 w-2 rounded-full" style={{ background: row.labelColor || "#64748b" }} />
                               {row.labelName}
                             </span>
+                          ) : (
+                            <span className="text-slate-500">—</span>
+                          )}
+                        </td>
+                        <td className="max-w-[260px] px-3 py-2">
+                          {row.lastComment ? (
+                            <div className="min-w-0">
+                              <p className="truncate text-xs text-slate-300">{row.lastComment}</p>
+                              <p className="truncate text-[10px] text-slate-500">
+                                {row.lastCommentAuthor || "—"}
+                                {row.lastCommentAt ? ` · ${formatDateTime(row.lastCommentAt)}` : ""}
+                              </p>
+                            </div>
                           ) : (
                             <span className="text-slate-500">—</span>
                           )}

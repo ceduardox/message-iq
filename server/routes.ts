@@ -3629,11 +3629,21 @@ export async function registerRoutes(
           c.should_call AS "shouldCall",
           l.name AS "labelName",
           l.color AS "labelColor",
+          lc.text AS "lastComment",
+          lc.author AS "lastCommentAuthor",
+          to_char(lc.created_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS "lastCommentAt",
           to_char(${entryTs} AT TIME ZONE ${APP_TZ}, 'YYYY-MM-DD"T"HH24:MI:SS') AS "entryAt",
           to_char(c.last_message_timestamp AT TIME ZONE 'UTC' AT TIME ZONE ${APP_TZ}, 'YYYY-MM-DD"T"HH24:MI:SS') AS "lastMessageAt"
         FROM conversations c
         LEFT JOIN agents a ON a.id = c.assigned_agent_id
         LEFT JOIN labels l ON l.id = c.label_id
+        LEFT JOIN LATERAL (
+          SELECT cc.author, cc.text, cc.created_at
+          FROM conversation_comments cc
+          WHERE cc.conversation_id = c.id
+          ORDER BY cc.created_at DESC, cc.id DESC
+          LIMIT 1
+        ) lc ON TRUE
         WHERE ${whereSql}
         ORDER BY ${entryTs} DESC
         LIMIT ${limit} OFFSET ${offset}
