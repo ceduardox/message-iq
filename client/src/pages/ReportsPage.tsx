@@ -99,7 +99,7 @@ const printCss = `
   .print-area table { width: 100% !important; min-width: 0 !important; border-collapse: collapse; }
   .print-area .overflow-x-auto { overflow: visible !important; }
   .print-area th, .print-area td { border: 1px solid #cbd5e1; padding: 4px 6px; font-size: 10px; color: #111 !important; }
-  .print-area td { max-width: none !important; white-space: normal !important; overflow: visible !important; }
+  .print-area td, .print-area td * { max-width: none !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
   .print-area thead th { background: #e2e8f0 !important; }
 }
 `;
@@ -369,7 +369,7 @@ export default function ReportsPage() {
                       <tr key={row.id} className="border-t border-slate-800/70 hover:bg-slate-800/30 print:border-slate-300">
                         <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-300">{formatDateTime(row.entryAt)}</td>
                         <td className="whitespace-nowrap px-3 py-2 font-medium text-slate-100">{row.waId}</td>
-                        <td className="max-w-[180px] truncate px-3 py-2 text-slate-200">{row.contactName || "—"}</td>
+                        <td className="max-w-[180px] whitespace-normal break-words px-3 py-2 text-slate-200" title={row.contactName || undefined}>{row.contactName || "—"}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-slate-300">{row.agentName || "Sin agente"}</td>
                         <td className="whitespace-nowrap px-3 py-2">
                           <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium", st.className)}>{st.label}</span>
@@ -387,8 +387,8 @@ export default function ReportsPage() {
                         <td className="max-w-[260px] px-3 py-2">
                           {row.lastComment ? (
                             <div className="min-w-0">
-                              <p className="truncate text-xs text-slate-300">{row.lastComment}</p>
-                              <p className="truncate text-[10px] text-slate-500">
+                              <p className="whitespace-normal break-words text-xs text-slate-300" title={row.lastComment}>{row.lastComment}</p>
+                              <p className="whitespace-normal break-words text-[10px] text-slate-500">
                                 {row.lastCommentAuthor || "—"}
                                 {row.lastCommentAt ? ` · ${formatDateTime(row.lastCommentAt)}` : ""}
                               </p>
@@ -397,7 +397,7 @@ export default function ReportsPage() {
                             <span className="text-slate-500">—</span>
                           )}
                         </td>
-                        <td className="max-w-[260px] truncate px-3 py-2 text-xs text-slate-400">{row.lastMessage || "—"}</td>
+                        <td className="max-w-[320px] whitespace-normal break-words px-3 py-2 text-xs text-slate-400" title={row.lastMessage || undefined}>{row.lastMessage || "—"}</td>
                       </tr>
                     );
                   })}
