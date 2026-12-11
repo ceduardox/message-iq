@@ -425,5 +425,17 @@ export async function ensureDatabaseSchema(): Promise<void> {
     CREATE INDEX IF NOT EXISTS conversation_comments_conv_idx ON conversation_comments (conversation_id)
   `);
 
+  // Índices para acelerar /api/agents (subconsultas por conversación) y reportes.
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS messages_conversation_direction_created_idx
+    ON messages (conversation_id, direction, created_at)
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS messages_created_at_idx ON messages (created_at)
+  `);
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS conversations_assigned_agent_idx ON conversations (assigned_agent_id)
+  `);
+
   schemaEnsured = true;
 }

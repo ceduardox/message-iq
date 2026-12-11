@@ -6368,6 +6368,9 @@ Maximo 2 lineas. Se especifico y practico.`;
     }
   });
 
+  const agentsStatsCache = new Map<string, { at: number; data: any[] }>();
+  const AGENTS_STATS_TTL_MS = 45 * 1000;
+
   app.get("/api/agents", requireAdmin, async (req, res) => {
     try {
       await ensureAgentAiColumnExists();
@@ -6383,6 +6386,12 @@ Maximo 2 lineas. Se especifico y practico.`;
       }
       if (dateFrom && dateTo && dateFrom > dateTo) {
         return res.status(400).json({ message: "dateFrom must be before or equal to dateTo" });
+      }
+
+      const cacheKey = `${dateFrom || "all"}|${dateTo || "all"}`;
+      const cachedStats = agentsStatsCache.get(cacheKey);
+      if (cachedStats && Date.now() - cachedStats.at < AGENTS_STATS_TTL_MS) {
+        return res.json(cachedStats.data);
       }
 
       const dateFilterSql = sql`
@@ -6421,6 +6430,12 @@ Maximo 2 lineas. Se especifico y practico.`;
       let statsResult;
       try {
         statsResult = await db.execute(sql`
+        WITH first_inbound AS (
+          SELECT conversation_id, MIN(created_at) AS first_inbound_at
+          FROM messages
+          WHERE direction = 'in'
+          GROUP BY conversation_id
+        )
         SELECT
           a.id,
           a.name,
@@ -6450,12 +6465,7 @@ Maximo 2 lineas. Se especifico y practico.`;
             MAX(m.created_at) AS last_activity_at
           FROM conversations c
           LEFT JOIN messages m ON m.conversation_id = c.id
-          LEFT JOIN LATERAL (
-            SELECT MIN(m2.created_at) AS first_inbound_at
-            FROM messages m2
-            WHERE m2.conversation_id = c.id
-              AND m2.direction = 'in'
-          ) fi ON true
+          LEFT JOIN first_inbound fi ON fi.conversation_id = c.id
           WHERE c.assigned_agent_id IS NOT NULL
             ${dateFilterSql}
           GROUP BY c.assigned_agent_id
@@ -6551,6 +6561,7 @@ Maximo 2 lineas. Se especifico y practico.`;
         shouldCallCount: Number(row.shouldCallCount || 0),
       }));
 
+      agentsStatsCache.set(cacheKey, { at: Date.now(), data: agentsList });
       res.json(agentsList);
     } catch (error) {
       console.error("Error fetching agents:", error);
@@ -6577,6 +6588,7 @@ Maximo 2 lineas. Se especifico y practico.`;
         isAiAutoReplyEnabled: typeof isAiAutoReplyEnabled === "boolean" ? isAiAutoReplyEnabled : true,
         weight: weight || 1,
       });
+      agentsStatsCache.clear();
       res.json(agent);
     } catch (error) {
       console.error("Error creating agent:", error);
@@ -6596,6 +6608,7 @@ Maximo 2 lineas. Se especifico y practico.`;
         }
       }
       const agent = await storage.updateAgent(id, updates);
+      agentsStatsCache.clear();
       res.json(agent);
     } catch (error) {
       console.error("Error updating agent:", error);
@@ -6607,6 +6620,7 @@ Maximo 2 lineas. Se especifico y practico.`;
     try {
       const id = parseInt(req.params.id);
       await storage.deleteAgent(id);
+      agentsStatsCache.clear();
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ message: "Error deleting agent" });
